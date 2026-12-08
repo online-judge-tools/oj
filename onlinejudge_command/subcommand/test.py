@@ -80,16 +80,12 @@ class SpecialJudge:
             with open(actual_output_path, 'wb') as fh:
                 fh.write(actual_output)
 
-            # if you use shlex.quote, it fails on Windows. why?
-            command = ' '.join([
-                self.judge_command,  # already quoted and joined command
-                str(input_path.resolve()),
-                str(actual_output_path.resolve()),
-                str(expected_output_path.resolve() if expected_output_path is not None else ''),
-            ])
+            paths = [str(input_path.resolve()), str(actual_output_path.resolve())]
+            if expected_output_path is not None:
+                paths.append(str(expected_output_path.resolve()))
 
-            logger.info('$ %s', command)
-            info, proc = utils.exec_command(command)
+            logger.info('special judge: %s with files %s', self.judge_command, paths)
+            info, proc = utils.exec_command(self.judge_command, extra_args=paths)
         if not self.is_silent:
             logger.info(utils.NO_HEADER + 'judge\'s output:\n%s', pretty_printers.make_pretty_large_file_content(info['answer'] or b'', limit=40, head=20, tail=10))
         return proc.returncode == 0

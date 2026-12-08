@@ -58,7 +58,7 @@ def textfile(s: str) -> str:  # should have trailing newline
         return s + '\n'
 
 
-def exec_command(command_str: str, *, stdin: Optional[BinaryIO] = None, input: Optional[bytes] = None, timeout: Optional[float] = None, gnu_time: Optional[str] = None) -> Tuple[Dict[str, Any], subprocess.Popen]:
+def exec_command(command_str: str, *, extra_args: Sequence[str] = (), stdin: Optional[BinaryIO] = None, input: Optional[bytes] = None, timeout: Optional[float] = None, gnu_time: Optional[str] = None) -> Tuple[Dict[str, Any], subprocess.Popen]:
     if input is not None:
         assert stdin is None
         stdin = subprocess.PIPE  # type: ignore
@@ -67,12 +67,15 @@ def exec_command(command_str: str, *, stdin: Optional[BinaryIO] = None, input: O
     else:
         context = contextlib.ExitStack()  # TODO: we should use contextlib.nullcontext() if possible
     with context as fh:
-        command = shlex.split(command_str)
-        if gnu_time is not None:
-            command = [gnu_time, '-f', '%M', '-o', fh.name, '--'] + command
         if os.name == 'nt':
             # HACK: without this encoding and decoding, something randomly fails with multithreading; see https://github.com/kmyk/online-judge-tools/issues/468
-            command = command_str.encode().decode()  # type: ignore
+            command: Union[str, List[str]] = command_str.encode().decode()
+            if extra_args:
+                command += ' ' + subprocess.list2cmdline(extra_args)
+        else:
+            command = shlex.split(command_str) + list(extra_args)
+            if gnu_time is not None:
+                command = [gnu_time, '-f', '%M', '-o', fh.name, '--'] + command
         begin = time.perf_counter()
 
         # We need kill processes called from the "time" command using process groups. Without this, orphans spawn. see https://github.com/kmyk/online-judge-tools/issues/640

@@ -430,6 +430,27 @@ class TestTest(unittest.TestCase):
             }],
         )
 
+    def test_call_test_special_judge_with_spaces_in_paths(self):
+        result = tests.utils.run_in_sandbox(
+            args=['test', '-d', 'test cases', '-c', cat(), '--judge-command', tests.utils.python_script('checker.py')],
+            files=[
+                {'path': 'test cases/sample 1.in', 'data': 'input\n'},
+                {'path': 'test cases/sample 1.out', 'data': 'expected\n'},
+                {
+                    'path': 'checker.py',
+                    'data': (
+                        'import pathlib\n'
+                        'import sys\n'
+                        'test_input, actual_output, expected_output = map(pathlib.Path, sys.argv[1:])\n'
+                        'assert test_input.read_text() == actual_output.read_text() == "input\\n"\n'
+                        'assert expected_output.read_text() == "expected\\n"\n'
+                    ),
+                },
+            ],
+            pipe_stderr=True,
+        )
+        self.assertEqual(result['proc'].returncode, 0, result['proc'].stderr.decode())
+
     def test_call_test_multiline(self):
         self.snippet_call_test(
             args=['-c', cat()],
