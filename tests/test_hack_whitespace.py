@@ -8,18 +8,22 @@ from onlinejudge_command.subcommand.generate_input import add_subparser, simple_
 class TestHackWhitespace(unittest.TestCase):
     def test_comparison(self):
         for actual, expected, default, spaces, tokens in [
-            ('1  2', '1 2', False, True, True),
-            ('1 \n2\n', '1\n2\n', False, True, True),
-            ('1\n2', '1 2', False, False, True),
-            ('1\n', '1', True, True, True),
-            ('1 3', '1 2', False, False, False),
-            ('1', '1 2', False, False, False),
-            ('', '', True, True, True),
+            (b'1  2', b'1 2', False, True, True),
+            (b'1 \r\n2\r\n', b'1\n2\n', False, True, True),
+            (b'1\n2', b'1 2', False, False, True),
+            (b'1\n', b'1', True, True, True),
+            (b'1 3', b'1 2', False, False, False),
+            (b'1', b'1 2', False, False, False),
+            (b'', b'', True, True, True),
         ]:
             with self.subTest(actual=actual, expected=expected):
                 self.assertEqual(simple_match(actual, expected), default)
                 self.assertEqual(simple_match(actual, expected, compare_mode=CompareMode.IGNORE_SPACES), spaces)
                 self.assertEqual(simple_match(actual, expected, compare_mode=CompareMode.IGNORE_SPACES_AND_NEWLINES), tokens)
+
+    def test_non_utf8_output(self):
+        self.assertTrue(simple_match(b'\xff  1', b'\xff 1', compare_mode=CompareMode.IGNORE_SPACES))
+        self.assertTrue(simple_match(b'\xff\n1', b'\xff 1', compare_mode=CompareMode.IGNORE_SPACES_AND_NEWLINES))
 
     def test_flags(self):
         parser = argparse.ArgumentParser()

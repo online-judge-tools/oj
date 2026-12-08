@@ -172,12 +172,15 @@ def generate_input_single_case(generator: str, *, input_path: pathlib.Path, outp
         submit(write_result, input_data=input_data, output_data=output_data, input_path=input_path, output_path=output_path, print_data=True)
 
 
-def simple_match(a: str, b: str, *, compare_mode: Optional[CompareMode] = None) -> bool:
-    if compare_mode is not None:
-        comparator: output_comparators.OutputComparator = output_comparators.SplitComparator(output_comparators.ExactComparator())
-        if compare_mode == CompareMode.IGNORE_SPACES:
-            comparator = output_comparators.SplitLinesComparator(comparator)
-        return output_comparators.CRLFInsensitiveComparator(comparator)(a.encode(), b.encode())
+def simple_match(actual: bytes, expected: bytes, *, compare_mode: Optional[CompareMode] = None) -> bool:
+    if compare_mode == CompareMode.IGNORE_SPACES:
+        comparator = output_comparators.CRLFInsensitiveComparator(output_comparators.SplitLinesComparator(output_comparators.SplitComparator(output_comparators.ExactComparator())))
+        return comparator(actual, expected)
+    if compare_mode == CompareMode.IGNORE_SPACES_AND_NEWLINES:
+        return output_comparators.SplitComparator(output_comparators.ExactComparator())(actual, expected)
+
+    assert compare_mode is None
+    a, b = actual.decode(), expected.decode()
     if a == b:
         return True
     if a.rstrip() == b.rstrip():
@@ -222,7 +225,7 @@ def try_hack_once(generator: str, command: Optional[str], hack: str, *, tle: Opt
         # hack
         submit(logger.info, 'hack...')
         info, proc = utils.exec_command(hack, input=input_data, timeout=tle)
-        answer: str = (info['answer'] or b'').decode()
+        answer: bytes = info['answer'] or b''
 
         # compare
         status = 'AC'
@@ -233,11 +236,10 @@ def try_hack_once(generator: str, command: Optional[str], hack: str, *, tle: Opt
             logger.info(utils.FAILURE + '' + utils.red('RE') + ': return code %d', proc.returncode)
             status = 'RE'
         if output_data is not None:
-            expected = output_data.decode()
-            if not simple_match(answer, expected, compare_mode=compare_mode):
+            if not simple_match(answer, output_data, compare_mode=compare_mode):
                 logger.info(utils.FAILURE + '' + utils.red('WA'))
                 logger.info(utils.NO_HEADER + 'input:\n%s', pretty_printers.make_pretty_large_file_content(input_data, limit=40, head=20, tail=10))
-                logger.info(utils.NO_HEADER + 'output:\n%s', pretty_printers.make_pretty_large_file_content(answer.encode(), limit=40, head=20, tail=10))
+                logger.info(utils.NO_HEADER + 'output:\n%s', pretty_printers.make_pretty_large_file_content(answer, limit=40, head=20, tail=10))
                 logger.info(utils.NO_HEADER + 'expected:\n%s', pretty_printers.make_pretty_large_file_content(output_data, limit=40, head=20, tail=10))
                 status = 'WA'
 
