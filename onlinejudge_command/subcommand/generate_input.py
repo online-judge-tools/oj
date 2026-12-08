@@ -11,7 +11,8 @@ from logging import getLogger
 from typing import *
 
 import onlinejudge_command.format_utils as fmtutils
-from onlinejudge_command import pretty_printers, utils
+from onlinejudge_command import output_comparators, pretty_printers, utils
+from onlinejudge_command.output_comparators import CompareMode
 
 logger = getLogger(__name__)
 
@@ -44,6 +45,8 @@ tips:
     subparser.add_argument('-c', '--command', help='specify your solution to generate output')
     subparser.add_argument('--hack-expected', dest='command', help='alias of --command. If this is not given, --hack runs until the actual solution fails with RE or TLE.')
     subparser.add_argument('--hack', '--hack-actual', dest='hack', help='specify your wrong solution to be compared with the reference solution given by --hack-expected')
+    subparser.add_argument('-S', '--ignore-spaces', dest='compare_mode', action='store_const', const=CompareMode.IGNORE_SPACES, help='ignore spaces when comparing hack outputs, but preserve newlines')
+    subparser.add_argument('-N', '--ignore-spaces-and-newlines', dest='compare_mode', action='store_const', const=CompareMode.IGNORE_SPACES_AND_NEWLINES, help='ignore spaces and newlines when comparing hack outputs')
     subparser.add_argument('generator', type=str, help='your program to generate test cases')
     subparser.add_argument('count', nargs='?', type=int, help='the number of cases to generate (default: 100)')
 
@@ -169,7 +172,12 @@ def generate_input_single_case(generator: str, *, input_path: pathlib.Path, outp
         submit(write_result, input_data=input_data, output_data=output_data, input_path=input_path, output_path=output_path, print_data=True)
 
 
-def simple_match(a: str, b: str) -> bool:
+def simple_match(a: str, b: str, *, compare_mode: Optional[CompareMode] = None) -> bool:
+    if compare_mode is not None:
+        comparator: output_comparators.OutputComparator = output_comparators.SplitComparator(output_comparators.ExactComparator())
+        if compare_mode == CompareMode.IGNORE_SPACES:
+            comparator = output_comparators.SplitLinesComparator(comparator)
+        return output_comparators.CRLFInsensitiveComparator(comparator)(a.encode(), b.encode())
     if a == b:
         return True
     if a.rstrip() == b.rstrip():
@@ -178,7 +186,7 @@ def simple_match(a: str, b: str) -> bool:
     return False
 
 
-def try_hack_once(generator: str, command: Optional[str], hack: str, *, tle: Optional[float], attempt: int, lock: Optional[threading.Lock] = None, generated_input_hashes: Dict[bytes, str]) -> Optional[Tuple[bytes, Optional[bytes]]]:
+def try_hack_once(generator: str, command: Optional[str], hack: str, *, tle: Optional[float], attempt: int, compare_mode: Optional[CompareMode] = None, lock: Optional[threading.Lock] = None, generated_input_hashes: Dict[bytes, str]) -> Optional[Tuple[bytes, Optional[bytes]]]:
     with BufferedExecutor(lock) as submit:
 
         # print the header
@@ -226,7 +234,7 @@ def try_hack_once(generator: str, command: Optional[str], hack: str, *, tle: Opt
             status = 'RE'
         if output_data is not None:
             expected = output_data.decode()
-            if not simple_match(answer, expected):
+            if not simple_match(answer, expected, compare_mode=compare_mode):
                 logger.info(utils.FAILURE + '' + utils.red('WA'))
                 logger.info(utils.NO_HEADER + 'input:\n%s', pretty_printers.make_pretty_large_file_content(input_data, limit=40, head=20, tail=10))
                 logger.info(utils.NO_HEADER + 'output:\n%s', pretty_printers.make_pretty_large_file_content(answer.encode(), limit=40, head=20, tail=10))
@@ -274,7 +282,7 @@ def run(args: argparse.Namespace) -> None:
             else:
                 # hack serially
                 for attempt in itertools.count(1):
-                    data = try_hack_once(args.generator, command=args.command, hack=args.hack, tle=args.tle, attempt=attempt, generated_input_hashes=generated_input_hashes)
+                    data = try_hack_once(args.generator, command=args.command, hack=args.hack, tle=args.tle, attempt=attempt, compare_mode=args.compare_mode, generated_input_hashes=generated_input_hashes)
                     if data is not None:
                         write_result(*data, input_path=input_path, output_path=output_path, print_data=False)
                         break
@@ -295,7 +303,7 @@ def run(args: argparse.Namespace) -> None:
                 attempt = 0
                 for _ in range(args.jobs):
                     attempt += 1
-                    futures += [executor.submit(try_hack_once, args.generator, command=args.command, hack=args.hack, tle=args.tle, attempt=attempt, lock=lock, generated_input_hashes=generated_input_hashes)]
+                    futures += [executor.submit(try_hack_once, args.generator, command=args.command, hack=args.hack, tle=args.tle, attempt=attempt, compare_mode=args.compare_mode, lock=lock, generated_input_hashes=generated_input_hashes)]
                 for _, input_path, output_path in itertools.islice(iterate_path(), args.count):
                     data = None
                     while data is None:
@@ -305,7 +313,7 @@ def run(args: argparse.Namespace) -> None:
                                 continue
                             data = futures[i].result()
                             attempt += 1
-                            futures[i] = executor.submit(try_hack_once, args.generator, command=args.command, hack=args.hack, tle=args.tle, attempt=attempt, lock=lock, generated_input_hashes=generated_input_hashes)
+                            futures[i] = executor.submit(try_hack_once, args.generator, command=args.command, hack=args.hack, tle=args.tle, attempt=attempt, compare_mode=args.compare_mode, lock=lock, generated_input_hashes=generated_input_hashes)
                             if data is not None:
                                 break
                     write_result(*data, input_path=input_path, output_path=output_path, print_data=False, lock=lock)
