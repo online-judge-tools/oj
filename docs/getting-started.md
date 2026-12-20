@@ -365,6 +365,11 @@ basic feature of `oj g/o` is almost equivalent to
 some ways such as `--hack` option and parallelization option `-j`, etc.,
 for cases where it is difficult to find hacking cases.
 
+When hack mode compares two programs' outputs, it ignores trailing whitespace at
+the end of the output by default. Use `-S` (`--ignore-spaces`) to compare tokens
+line by line, or `-N` (`--ignore-spaces-and-newlines`) to compare one sequence of
+tokens across the entire output. These flags behave as they do in `oj test`.
+
 
 ## Test for problems with special judge
 

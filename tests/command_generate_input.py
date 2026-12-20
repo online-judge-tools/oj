@@ -1,4 +1,5 @@
 import os
+import pathlib
 import unittest
 
 import tests.utils
@@ -130,6 +131,57 @@ class GenerateInputTest(unittest.TestCase):
                 'data': '0\n'
             },
         ])
+
+    def test_hack_whitespace(self):
+        generator = """\
+from itertools import count
+from pathlib import Path
+
+for number in count():
+    try:
+        Path(str(number)).touch(exist_ok=False)
+    except FileExistsError:
+        continue
+    print(number)
+    break
+"""
+        for jobs in ([], ['-j', '2']):
+            for flags, first_output, counterexamples in [
+                ([], '1  2', range(4)),
+                ([], '1 2 \n\n', range(4, 7)),
+                (['-S'], '1\t 2', range(4, 7)),
+                (['-S'], '1\n2', range(4)),
+                (['-N'], '1\n\n2', range(4, 7)),
+            ]:
+                with self.subTest(jobs=jobs, flags=flags, first_output=first_output):
+                    # Give both workers formatting-only cases before generating a wrong answer.
+                    files = [
+                        {
+                            'path': 'generate.py',
+                            'data': generator
+                        },
+                        {
+                            'path': 'expected.py',
+                            'data': 'print("1 2")\n'
+                        },
+                        {
+                            'path': 'actual.py',
+                            'data': 'print({!r} if int(input()) < 4 else "1 3")\n'.format(first_output)
+                        },
+                    ]
+                    args = [
+                        'g/i',
+                        tests.utils.python_script('generate.py'),
+                        '--hack-expected',
+                        tests.utils.python_script('expected.py'),
+                        '--hack-actual',
+                        tests.utils.python_script('actual.py'),
+                    ]
+                    with tests.utils.sandbox(files):
+                        tests.utils.run(args + flags + jobs, check=True, timeout=30)
+                        case = int(pathlib.Path('test/hack-000.in').read_text())
+                        self.assertIn(case, counterexamples)
+                        self.assertEqual(pathlib.Path('test/hack-000.out').read_text(), '1 2\n')
 
     def test_call_generate_input_failure(self):
         self.snippet_call_generate_input(
