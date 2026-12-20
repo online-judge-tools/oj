@@ -455,6 +455,27 @@ class TestTest(unittest.TestCase):
         )
         self.assertEqual(result['proc'].returncode, 0, result['proc'].stderr.decode())
 
+    def test_call_test_special_judge_without_expected_output(self):
+        # The judge receives only the input and the actual output when there is no expected output file.
+        result = tests.utils.run_in_sandbox(
+            args=['test', '-c', cat(), '--judge-command', tests.utils.python_script('checker.py')],
+            files=[
+                {
+                    'path': 'test/sample-1.in',
+                    'data': 'input\n'
+                },
+                {
+                    'path': 'checker.py',
+                    'data': ('import pathlib\n'
+                             'import sys\n'
+                             'test_input, actual_output = map(pathlib.Path, sys.argv[1:])\n'
+                             'assert test_input.read_text() == actual_output.read_text() == "input\\n"\n'),
+                },
+            ],
+            pipe_stderr=True,
+        )
+        self.assertEqual(result['proc'].returncode, 0, result['proc'].stderr.decode())
+
     def test_call_test_multiline(self):
         self.snippet_call_test(
             args=['-c', cat()],
